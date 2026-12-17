@@ -372,7 +372,7 @@ export default function ClasificacionPage() {
           <h2 className="text-sm font-semibold text-slate-700">Cantidad de huevos según clasificación</h2>
           <span className="ml-2 inline-flex items-center gap-1.5 rounded-full border border-[#4FAEB2]/30 bg-[#4FAEB2]/10 px-2.5 py-0.5 text-[11px] font-semibold text-[#3F8E91]">
             <span className="tabular-nums">{fmtNumero(totalesPorTipo.reduce((s, t) => s + t.planchas, 0))}</span>
-            planchas clasificadas (acumulado)
+            planchas acumuladas históricas (no es stock actual)
           </span>
           <span className="ml-auto text-xs text-slate-500">Acumulado producido por tipo (planchas de 30). Central/Abasto es el stock actual en cada depósito, no se suma al total.</span>
         </div>
@@ -380,17 +380,24 @@ export default function ClasificacionPage() {
           {totalesPorTipo.map((t) => (
             <div key={t.id} className="rounded-lg border border-slate-200 bg-slate-50/60 px-3 py-2.5">
               <div className="text-[10px] font-semibold uppercase tracking-wider text-slate-500">{t.nombre}</div>
-              <div className="mt-1 flex items-baseline gap-2">
-                <span className="text-lg font-bold text-slate-800 tabular-nums">{fmtNumero(t.huevos)}</span>
-                <span className="text-[10px] text-slate-500">huevos</span>
-              </div>
-              <div className="text-[11px] text-slate-600 tabular-nums">
-                <span className="font-semibold">{fmtNumero(t.planchas)}</span> plancha{t.planchas === 1 ? "" : "s"} clasificada{t.planchas === 1 ? "" : "s"}
-              </div>
-              <div className="mt-1 border-t border-slate-200/70 pt-1 text-[10px] leading-tight text-slate-500 tabular-nums">
-                {t.productoId
-                  ? <>Stock actual en planchas — Central: <span className="font-semibold text-slate-700">{fmtNumero(t.central ?? 0)}</span> · Abasto: <span className="font-semibold text-slate-700">{fmtNumero(t.abasto ?? 0)}</span></>
-                  : <span className="italic text-slate-400">sin producto</span>}
+              {t.productoId ? (
+                <div className="mt-1 grid grid-cols-2 gap-2">
+                  <div>
+                    <div className="text-[10px] font-medium text-slate-500">Central</div>
+                    <div className="text-2xl font-bold leading-tight text-slate-800 tabular-nums">{fmtNumero(t.central ?? 0)}</div>
+                  </div>
+                  <div>
+                    <div className="text-[10px] font-medium text-slate-500">Abasto</div>
+                    <div className="text-2xl font-bold leading-tight text-slate-800 tabular-nums">{fmtNumero(t.abasto ?? 0)}</div>
+                  </div>
+                  <div className="col-span-2 -mt-1 text-[10px] text-slate-400">planchas en stock actual</div>
+                </div>
+              ) : (
+                <div className="mt-1 text-xs italic text-slate-400">sin producto</div>
+              )}
+              <div className="mt-2 border-t border-slate-200/70 pt-1 text-[10px] leading-tight text-slate-500 tabular-nums">
+                <span className="font-semibold uppercase">Acumulado:</span>{" "}
+                {fmtNumero(t.huevos)} huevos · {fmtNumero(t.planchas)} plancha{t.planchas === 1 ? "" : "s"}
               </div>
             </div>
           ))}
