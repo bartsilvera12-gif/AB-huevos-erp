@@ -372,9 +372,9 @@ export default function ClasificacionPage() {
           <h2 className="text-sm font-semibold text-slate-700">Cantidad de huevos según clasificación</h2>
           <span className="ml-2 inline-flex items-center gap-1.5 rounded-full border border-[#4FAEB2]/30 bg-[#4FAEB2]/10 px-2.5 py-0.5 text-[11px] font-semibold text-[#3F8E91]">
             <span className="tabular-nums">{fmtNumero(totalesPorTipo.reduce((s, t) => s + t.planchas, 0))}</span>
-            planchas en total
+            planchas clasificadas (acumulado)
           </span>
-          <span className="ml-auto text-xs text-slate-500">Total acumulado por tipo (huevos y planchas de 30)</span>
+          <span className="ml-auto text-xs text-slate-500">Acumulado producido por tipo (planchas de 30). Central/Abasto es el stock actual en cada depósito, no se suma al total.</span>
         </div>
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
           {totalesPorTipo.map((t) => (
@@ -385,11 +385,11 @@ export default function ClasificacionPage() {
                 <span className="text-[10px] text-slate-500">huevos</span>
               </div>
               <div className="text-[11px] text-slate-600 tabular-nums">
-                <span className="font-semibold">{fmtNumero(t.planchas)}</span> plancha{t.planchas === 1 ? "" : "s"}
+                <span className="font-semibold">{fmtNumero(t.planchas)}</span> plancha{t.planchas === 1 ? "" : "s"} clasificada{t.planchas === 1 ? "" : "s"}
               </div>
               <div className="mt-1 border-t border-slate-200/70 pt-1 text-[10px] leading-tight text-slate-500 tabular-nums">
                 {t.productoId
-                  ? <>Central: <span className="font-semibold text-slate-700">{fmtNumero(t.central ?? 0)}</span> · Abasto: <span className="font-semibold text-slate-700">{fmtNumero(t.abasto ?? 0)}</span></>
+                  ? <>Stock actual en planchas — Central: <span className="font-semibold text-slate-700">{fmtNumero(t.central ?? 0)}</span> · Abasto: <span className="font-semibold text-slate-700">{fmtNumero(t.abasto ?? 0)}</span></>
                   : <span className="italic text-slate-400">sin producto</span>}
               </div>
             </div>
