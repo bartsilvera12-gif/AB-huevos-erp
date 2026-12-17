@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { getTenantSupabaseFromAuth } from "@/lib/supabase/tenant-api";
 import { successResponse, errorResponse } from "@/lib/api/response";
 import { API_ERRORS } from "@/lib/api/errors";
+import { getUbicacionIdByCodigo, ajustarStockUbicacion, ajustarStockUbicacionConTope } from "@/lib/multideposito/server";
 
 /** ¿La fecha ISO cae en el día de hoy (server local, se compara Y/M/D)? */
 function esHoyIso(iso: string): boolean {
@@ -95,7 +96,7 @@ export async function PATCH(
     // 3) Revertir stock: cada movimiento SALIDA de esta venta se compensa con ENTRADA.
     const movQ = await sb
       .from("movimientos_inventario")
-      .select("id, producto_id, producto_nombre, producto_sku, cantidad, costo_unitario")
+      .select("id, producto_id, producto_nombre, producto_sku, cantidad, cantidad_descontada, costo_unitario")
       .eq("empresa_id", empresaId)
       .eq("venta_id", id)
       .eq("tipo", "SALIDA");
@@ -103,13 +104,22 @@ export async function PATCH(
     const movsOrig = (movQ.data ?? []) as Array<{
       id: string; producto_id: string;
       producto_nombre: string | null; producto_sku: string | null;
-      cantidad: number; costo_unitario: number | null;
+      cantidad: number; cantidad_descontada: number | null; costo_unitario: number | null;
     }>;
+
+    // Las ventas salen de Abasto Norte. Antes la edición solo tocaba el stock
+    // global y el depósito quedaba desfasado (Stock total ≠ suma de depósitos).
+    // Mismo criterio que la anulación: devolver al depósito solo lo que
+    // realmente se descontó de ahí (cantidad_descontada).
+    const ubicacionVentaId = await getUbicacionIdByCodigo(sb, empresaId, "ABASTO-N");
 
     // 3a) Sumar por producto y devolver el stock actual + cantidad revertida.
     const deltaPorProducto = new Map<string, number>();
+    const deltaUbicPorProducto = new Map<string, number>();
     for (const m of movsOrig) {
       deltaPorProducto.set(m.producto_id, (deltaPorProducto.get(m.producto_id) ?? 0) + Number(m.cantidad));
+      const desc = m.cantidad_descontada != null ? Number(m.cantidad_descontada) : Number(m.cantidad);
+      deltaUbicPorProducto.set(m.producto_id, (deltaUbicPorProducto.get(m.producto_id) ?? 0) + desc);
     }
     for (const [productoId, delta] of deltaPorProducto) {
       const pQ = await sb
@@ -127,6 +137,12 @@ export async function PATCH(
         .eq("empresa_id", empresaId)
         .eq("id", productoId);
       if (upd.error) throw new Error(upd.error.message);
+
+      const deltaUbic = deltaUbicPorProducto.get(productoId) ?? 0;
+      if (ubicacionVentaId && deltaUbic > 0) {
+        const errAju = await ajustarStockUbicacion(sb, empresaId, ubicacionVentaId, productoId, deltaUbic);
+        if (errAju) console.warn(`[editar venta] reversión Abasto Norte falló para ${productoId}: ${errAju}`);
+      }
     }
 
     // 3b) Insertar movimientos ENTRADA de reversión (trazabilidad).
@@ -138,11 +154,13 @@ export async function PATCH(
         producto_sku: m.producto_sku,
         tipo: "ENTRADA",
         cantidad: m.cantidad,
+        cantidad_descontada: m.cantidad_descontada != null ? Number(m.cantidad_descontada) : Number(m.cantidad),
         costo_unitario: m.costo_unitario ?? 0,
         origen: "venta_anulada",
         referencia: `EDIT-${venta.numero_control}`,
         fecha: nowIso,
         venta_id: id,
+        ubicacion_id: ubicacionVentaId,
       });
       if (ins.error) throw new Error(ins.error.message);
     }
@@ -211,6 +229,14 @@ export async function PATCH(
         .eq("id", it.producto_id);
       if (upd.error) throw new Error(upd.error.message);
 
+      // Descontar también de Abasto Norte, con tope en 0 (igual que al crear la venta).
+      let descontadoUbic = 0;
+      if (ubicacionVentaId) {
+        const r = await ajustarStockUbicacionConTope(sb, empresaId, ubicacionVentaId, it.producto_id, -Number(it.cantidad));
+        if (r.error) console.warn(`[editar venta] descuento Abasto Norte falló para ${it.producto_nombre}: ${r.error}`);
+        descontadoUbic = -r.aplicado;
+      }
+
       const ins = await sb.from("movimientos_inventario").insert({
         empresa_id: empresaId,
         producto_id: it.producto_id,
@@ -218,11 +244,13 @@ export async function PATCH(
         producto_sku: it.sku,
         tipo: "SALIDA",
         cantidad: it.cantidad,
+        cantidad_descontada: descontadoUbic,
         costo_unitario: Number(p.costo_promedio) || 0,
         origen: "venta",
         referencia: `EDIT-${venta.numero_control}`,
         fecha: nowIso,
         venta_id: id,
+        ubicacion_id: ubicacionVentaId,
       });
       if (ins.error) throw new Error(ins.error.message);
     }

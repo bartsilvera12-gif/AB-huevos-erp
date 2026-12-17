@@ -4,6 +4,7 @@ import { successResponse, errorResponse } from "@/lib/api/response";
 import { API_ERRORS } from "@/lib/api/errors";
 import { normalizeUpperText, normalizeUpperCodigoBarras } from "@/lib/text/normalize";
 import type { AppSupabaseClient } from "@/lib/supabase/schema";
+import { getUbicacionIdByCodigo, ajustarStockUbicacionConTope } from "@/lib/multideposito/server";
 
 const PRODUCTO_COLS =
   "id, empresa_id, nombre, sku, costo_promedio, precio_venta, stock_actual, stock_minimo, " +
@@ -178,6 +179,24 @@ export async function PATCH(
       return NextResponse.json(successResponse({ producto: rowToApi(existing as unknown as Record<string, unknown>) }));
     }
 
+    // Si se edita el stock a mano, guardamos el valor anterior para aplicar la
+    // misma diferencia al depósito. Antes solo cambiaba el total y el depósito
+    // quedaba desfasado (Stock total ≠ suma de depósitos).
+    let stockPrevio: { stock: number; ubicacion: string | null } | null = null;
+    if (patch.stock_actual !== undefined) {
+      const prevQ = await sb
+        .from("productos")
+        .select("stock_actual, ubicacion_principal_id")
+        .eq("empresa_id", empresaId)
+        .eq("id", id)
+        .maybeSingle();
+      if (prevQ.error) throw new Error(prevQ.error.message);
+      if (prevQ.data) {
+        const r = prevQ.data as { stock_actual: number | string | null; ubicacion_principal_id: string | null };
+        stockPrevio = { stock: Number(r.stock_actual) || 0, ubicacion: r.ubicacion_principal_id };
+      }
+    }
+
     const upd = await sb
       .from("productos")
       .update(patch)
@@ -185,6 +204,20 @@ export async function PATCH(
       .eq("id", id)
       .select(PRODUCTO_COLS)
       .maybeSingle();
+
+    if (!upd.error && upd.data && stockPrevio && patch.stock_actual !== undefined) {
+      const delta = Number(patch.stock_actual) - stockPrevio.stock;
+      if (delta !== 0) {
+        const ubicDestino =
+          (patch.ubicacion_principal_id as string | null | undefined) ??
+          stockPrevio.ubicacion ??
+          (await getUbicacionIdByCodigo(sb, empresaId, "CENTRAL"));
+        if (ubicDestino) {
+          const r = await ajustarStockUbicacionConTope(sb, empresaId, ubicDestino, id, delta);
+          if (r.error) console.warn(`[/api/productos/${id} PATCH] ajuste de depósito falló: ${r.error}`);
+        }
+      }
+    }
     if (upd.error) {
       const msg = upd.error.message ?? "";
       if (/duplicate key|unique|23505/i.test(msg)) {

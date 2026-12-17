@@ -67,3 +67,35 @@ export async function ajustarStockUbicacion(
     return ins.error ? ins.error.message : null;
   }
 }
+
+/**
+ * Igual que `ajustarStockUbicacion`, pero con tope en 0: si el delta es negativo
+ * y la ubicación tiene menos stock, descuenta solo lo disponible (mismo criterio
+ * que usan las ventas). Devuelve cuánto se aplicó realmente (para registrar
+ * `cantidad_descontada` en el movimiento) o el error.
+ */
+export async function ajustarStockUbicacionConTope(
+  supabase: SupabaseClient,
+  empresaId: string,
+  ubicacionId: string,
+  productoId: string,
+  delta: number
+): Promise<{ aplicado: number; error: string | null }> {
+  if (delta === 0) return { aplicado: 0, error: null };
+  let aplicado = delta;
+  if (delta < 0) {
+    const q = await supabase
+      .from("productos_stock_ubicacion")
+      .select("stock")
+      .eq("empresa_id", empresaId)
+      .eq("ubicacion_id", ubicacionId)
+      .eq("producto_id", productoId)
+      .maybeSingle();
+    if (q.error) return { aplicado: 0, error: q.error.message };
+    const disponible = Math.max(0, Number((q.data as { stock?: number } | null)?.stock ?? 0));
+    aplicado = -Math.min(-delta, disponible);
+    if (aplicado === 0) return { aplicado: 0, error: null };
+  }
+  const err = await ajustarStockUbicacion(supabase, empresaId, ubicacionId, productoId, aplicado);
+  return { aplicado: err ? 0 : aplicado, error: err };
+}
