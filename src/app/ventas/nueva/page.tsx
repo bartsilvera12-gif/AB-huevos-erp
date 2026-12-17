@@ -775,16 +775,16 @@ export default function NuevaVentaPage() {
     await enviarVenta(false);
   }
 
+  /**
+   * Siempre trae primero lo disponible en Casa Central y solo deja en negativo
+   * lo que falte de verdad. Antes "Vender sin stock" no tocaba Central: el
+   * total bajaba pero Central nunca, y se inflaba (llegó a miles de planchas
+   * de más). Así el stock total sigue siendo la suma de los depósitos.
+   */
   async function confirmarVentaSinStock() {
     setConfirmSinStockOpen(false);
     setErrorVenta(null);
-    await enviarVenta(true);
-  }
-
-  async function confirmarTraerDesdeCentral() {
-    setConfirmSinStockOpen(false);
-    setErrorVenta(null);
-    await enviarVenta(false, true);
+    await enviarVenta(true, true);
   }
 
   const totalFaltante = faltantes.reduce((acc, f) => acc + f.faltante, 0);
@@ -1273,8 +1273,8 @@ export default function NuevaVentaPage() {
                 <h3 className="text-sm font-semibold text-slate-800">Sin stock en Abasto Norte</h3>
                 <p className="text-xs text-slate-500 mt-0.5">
                   {centralCubreTodo
-                    ? "Casa Central tiene stock suficiente para cubrir el faltante. Podés traerlo automáticamente y vender, o vender igual (queda negativo)."
-                    : "Los siguientes productos no tienen stock suficiente en Abasto Norte. Podés traer lo que haya en Casa Central o vender igual (queda negativo)."}
+                    ? "Casa Central tiene stock suficiente. Al vender, lo que falta se pasa automáticamente de Casa Central a Abasto Norte."
+                    : "No alcanza el stock. Al vender se toma lo que haya en Casa Central y lo que siga faltando queda en negativo."}
                 </p>
               </div>
             </div>
@@ -1315,20 +1315,25 @@ export default function NuevaVentaPage() {
               <button type="button" onClick={() => setConfirmSinStockOpen(false)} className="rounded-lg border border-slate-200 px-4 py-2 text-sm hover:bg-slate-50">
                 Cancelar
               </button>
-              <button type="button" disabled={guardando} aria-busy={guardando} onClick={() => void confirmarVentaSinStock()} className="rounded-lg border border-amber-300 bg-white px-4 py-2 text-sm font-medium text-amber-700 hover:bg-amber-50 disabled:opacity-50 disabled:cursor-not-allowed">
-                {guardando ? "Guardando…" : "Vender sin stock"}
+              <button
+                type="button"
+                disabled={guardando}
+                aria-busy={guardando}
+                onClick={() => void confirmarVentaSinStock()}
+                className={
+                  centralCubreTodo
+                    ? "rounded-lg bg-emerald-600 px-4 py-2 text-sm font-medium text-white hover:bg-emerald-700 disabled:opacity-50 disabled:cursor-not-allowed"
+                    : "rounded-lg border border-amber-300 bg-white px-4 py-2 text-sm font-medium text-amber-700 hover:bg-amber-50 disabled:opacity-50 disabled:cursor-not-allowed"
+                }
+              >
+                {guardando
+                  ? "Guardando…"
+                  : centralCubreTodo
+                    ? "Traer desde Central y vender"
+                    : totalCentralDisponible > 0
+                      ? "Traer lo de Central y vender igual"
+                      : "Vender sin stock"}
               </button>
-              {totalCentralDisponible > 0 && (
-                <button
-                  type="button"
-                  disabled={guardando}
-                  aria-busy={guardando}
-                  onClick={() => void confirmarTraerDesdeCentral()}
-                  className="rounded-lg bg-emerald-600 px-4 py-2 text-sm font-medium text-white hover:bg-emerald-700 disabled:opacity-50 disabled:cursor-not-allowed"
-                >
-                  {guardando ? "Transfiriendo…" : centralCubreTodo ? "Traer desde Central y vender" : "Traer lo disponible de Central y vender"}
-                </button>
-              )}
             </div>
           </div>
         </div>
