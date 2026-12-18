@@ -27,6 +27,7 @@ import {
 import MobileDashboard from "@/app/_components/MobileDashboard";
 import CobranzasResumenCards from "@/components/cobros/CobranzasResumenCards";
 import GranjaKpisPanel from "@/components/granja/GranjaKpisPanel";
+import StockHuevosClasificacion from "@/components/granja/StockHuevosClasificacion";
 import { getConfig } from "@/lib/config/storage";
 import { getUsuarios } from "@/lib/usuarios/storage";
 import type { ConfigGlobal } from "@/lib/config/types";
@@ -2424,10 +2425,7 @@ export default function DashboardPage() {
 
       {tab === "inventario" && (
         <div className="space-y-6">
-          <DashInventario
-            productos={productos}
-            compras={compras}
-          />
+          <StockHuevosClasificacion />
         </div>
       )}
 
