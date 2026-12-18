@@ -111,7 +111,7 @@ export async function PATCH(
     // global y el depósito quedaba desfasado (Stock total ≠ suma de depósitos).
     // Mismo criterio que la anulación: devolver al depósito solo lo que
     // realmente se descontó de ahí (cantidad_descontada).
-    const ubicacionVentaId = await getUbicacionIdByCodigo(sb, empresaId, "ABASTO-N");
+    const ubicacionVentaId = await getUbicacionIdByCodigo(sb, empresaId, "CENTRAL");
 
     // 3a) Sumar por producto y devolver el stock actual + cantidad revertida.
     const deltaPorProducto = new Map<string, number>();

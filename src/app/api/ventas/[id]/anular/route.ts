@@ -79,7 +79,7 @@ export async function POST(
     }
 
     // Multi-depósito: devolver a Abasto Norte SOLO lo que realmente se descontó de ahí.
-    const ubicacionVentaId = await getUbicacionIdByCodigo(sb, empresaId, "ABASTO-N");
+    const ubicacionVentaId = await getUbicacionIdByCodigo(sb, empresaId, "CENTRAL");
 
     for (const [productoId, delta] of stockDelta) {
       const pQ = await sb

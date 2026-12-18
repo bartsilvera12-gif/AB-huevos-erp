@@ -167,9 +167,9 @@ export async function createVentaTransaccionalPg(
     );
   }
 
-  // Multi-depósito: la validación de stock se hace contra Abasto Norte (único punto de venta).
-  // Si Abasto Norte tiene 0, el sistema exige emitir NR desde Central antes de vender.
-  const ubicacionVentaIdValid = await getUbicacionIdByCodigo(sb, params.empresaId, "ABASTO-N");
+  // La validación de stock y el descuento se hacen directamente contra Casa Central
+  // (ya no se transfiere a Abasto Norte antes de vender).
+  const ubicacionVentaIdValid = await getUbicacionIdByCodigo(sb, params.empresaId, "CENTRAL");
   const stockPorUbicacion = new Map<string, number>();
   if (ubicacionVentaIdValid) {
     const psuQ = await sb
@@ -217,7 +217,7 @@ export async function createVentaTransaccionalPg(
   }
   // Registro de transferencias auto-ejecutadas para trazabilidad post-venta.
   const transferenciasAutoDesdeCentral: Array<{ producto_id: string; cantidad: number; producto_nombre: string; producto_sku: string | null }> = [];
-  if (params.traerDesdeCentral && centralUbicacionId && ubicacionVentaIdValid) {
+  if (params.traerDesdeCentral && centralUbicacionId && ubicacionVentaIdValid && ubicacionVentaIdValid !== centralUbicacionId) {
     for (const it of items) {
       const abastoStock = stockPorUbicacion.get(it.producto_id) ?? 0;
       const need = it.cantidad;
@@ -478,8 +478,8 @@ export async function createVentaTransaccionalPg(
     notaRemisionNumero = `NR-${String(nextNr).padStart(6, "0")}`;
   }
 
-  // Multi-depósito: la venta descuenta del depósito Abasto Norte (punto de venta) por default.
-  const ubicacionVentaId = await getUbicacionIdByCodigo(sb, params.empresaId, "ABASTO-N");
+  // La venta descuenta directamente de Casa Central.
+  const ubicacionVentaId = await getUbicacionIdByCodigo(sb, params.empresaId, "CENTRAL");
 
   // 5) Insertar venta
   let insVenta = await sb
